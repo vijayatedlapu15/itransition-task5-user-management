@@ -104,6 +104,12 @@ router.get("/verify/:token", async (req, res) => {
       });
     }
 
+    if (user.status === "unverified") {
+      return res.status(403).json({
+        message: "Please verify your email before logging in",
+      });
+    }
+
     await prisma.user.update({
       where: { id: user.id },
       data: {
