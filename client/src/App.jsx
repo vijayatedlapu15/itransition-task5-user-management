@@ -118,6 +118,12 @@ function App() {
         setMessage("");
       }
     } catch (error) {
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+      setToken("");
+      setUser(null);
+      setUsers([]);
+      setSelected([]);
       setMessage(error.message);
     } finally {
       setLoading(false);
@@ -411,13 +417,12 @@ function App() {
 
                     <td>
                       <span
-                        className={`badge ${
-                          item.status === "active"
-                            ? "bg-success"
-                            : item.status === "blocked"
-                              ? "bg-danger"
-                              : "bg-warning text-dark"
-                        }`}
+                        className={`badge ${item.status === "active"
+                          ? "bg-success"
+                          : item.status === "blocked"
+                            ? "bg-danger"
+                            : "bg-warning text-dark"
+                          }`}
                       >
                         {item.status}
                       </span>
