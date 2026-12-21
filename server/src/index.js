@@ -20,9 +20,19 @@ app.use("/api/auth", require("./routes/authRoutes"));
 app.use("/api/users", require("./routes/userRoutes"));
 
 app.get("/", (req, res) => {
-  res.json({
-    message: "Task 5 User Management API is running",
-  });
+  res.type("html").send(`
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="UTF-8" />
+        <meta name="google-site-verification" content="CFD2tTdgF0aiAPJTVB5BhDF3Tdf448iYHQFBM6Rjr_U" />
+        <title>Task 5 User Management API</title>
+      </head>
+      <body>
+        <h1>Task 5 User Management API is running</h1>
+      </body>
+    </html>
+  `);
 });
 
 app.get("/api/test-db", async (req, res) => {
