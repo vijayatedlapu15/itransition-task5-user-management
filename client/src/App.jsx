@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from "react";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -20,33 +19,59 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
 
-  // Common API request handler
-  const request = useCallback(async (path, options = {}) => {
-    const response = await fetch(`${API}${path}`, {
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...options.headers,
-      },
-    });
+  // IMPORTANT: Clear the local session when the current account is blocked or deleted.
+  const logout = useCallback((notice = "") => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
 
-    let data;
+    setToken("");
+    setUser(null);
+    setUsers([]);
+    setSelected([]);
+    setMessage(notice);
+  }, []);
 
-    try {
-      data = await response.json();
-    } catch {
-      throw new Error("Invalid server response");
-    }
+  // Common API request handler.
+  const request = useCallback(
+    async (path, options = {}) => {
+      const response = await fetch(`${API}${path}`, {
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...options.headers,
+        },
+      });
 
-    if (!response.ok) {
-      throw new Error(data.message || "Request failed");
-    }
+      let data;
 
-    return data;
-  }, [token]);
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error("Invalid server response");
+      }
 
-  // Load all users
+      // NOTE: Authentication failures on protected user routes end the session.
+      if (
+        token &&
+        path.startsWith("/users") &&
+        (response.status === 401 || response.status === 403)
+      ) {
+        logout(
+          data.message || "Your session has expired. Please log in again."
+        );
+      }
+
+      if (!response.ok) {
+        throw new Error(data.message || "Request failed");
+      }
+
+      return data;
+    },
+    [token, logout]
+  );
+
+  // Load all users.
   const loadUsers = useCallback(async () => {
     try {
       const data = await request("/users");
@@ -57,7 +82,7 @@ function App() {
     }
   }, [request]);
 
-  // Fetch users after login
+  // Fetch users after login or when the token changes.
   useEffect(() => {
     if (!token) return;
 
@@ -85,9 +110,9 @@ function App() {
     };
   }, [token, request]);
 
-  // Register or login
-  async function submitAuth(e) {
-    e.preventDefault();
+  // Register or login.
+  async function submitAuth(event) {
+    event.preventDefault();
     setLoading(true);
     setMessage("");
 
@@ -103,7 +128,6 @@ function App() {
         );
 
         setMode("login");
-
         setForm({
           name: "",
           email: form.email,
@@ -118,31 +142,14 @@ function App() {
         setMessage("");
       }
     } catch (error) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      setToken("");
-      setUser(null);
-      setUsers([]);
-      setSelected([]);
+      // Do not clear an existing session because registration or login failed.
       setMessage(error.message);
     } finally {
       setLoading(false);
     }
   }
 
-  // Logout current user
-  function logout() {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-
-    setToken("");
-    setUser(null);
-    setUsers([]);
-    setSelected([]);
-    setMessage("");
-  }
-
-  // Perform block, unblock or delete operation
+  // Perform block, unblock or delete operation.
   async function performAction(action) {
     if (!selected.length) {
       setMessage("Please select at least one user.");
@@ -157,8 +164,13 @@ function App() {
         body: JSON.stringify({ ids: selected }),
       });
 
+      // IMPORTANT: Blocking or deleting yourself ends your current session.
       if (selected.includes(user?.id) && action !== "unblock") {
-        logout();
+        logout(
+          action === "block"
+            ? "Your account has been blocked."
+            : "Your account has been deleted."
+        );
         return;
       }
 
@@ -171,7 +183,7 @@ function App() {
     }
   }
 
-  // Delete all unverified users
+  // Delete all unverified users.
   async function deleteUnverified() {
     setActionLoading(true);
 
@@ -180,8 +192,9 @@ function App() {
         method: "DELETE",
       });
 
+      // The current user may also be included in this operation.
       if (user?.status === "unverified") {
-        logout();
+        logout("Your unverified account has been deleted.");
         return;
       }
 
@@ -194,7 +207,7 @@ function App() {
     }
   }
 
-  // Select or deselect one user
+  // Select or deselect one user.
   function toggleUser(id) {
     setSelected((current) =>
       current.includes(id)
@@ -203,7 +216,7 @@ function App() {
     );
   }
 
-  // Select or deselect all users
+  // Select or deselect all users.
   function toggleAll() {
     setSelected((current) =>
       current.length === users.length
@@ -212,7 +225,16 @@ function App() {
     );
   }
 
-  // Authentication screen
+  const selectedUsers = users.filter((item) => selected.includes(item.id));
+  const hasSelection = selectedUsers.length > 0;
+  const hasBlockedSelection = selectedUsers.some(
+    (item) => item.status === "blocked"
+  );
+  const hasUnverifiedUsers = users.some(
+    (item) => item.status === "unverified"
+  );
+
+  // Authentication screen.
   if (!token) {
     return (
       <main className="auth-page">
@@ -232,8 +254,8 @@ function App() {
                 placeholder="Full name"
                 required
                 value={form.name}
-                onChange={(e) =>
-                  setForm({ ...form, name: e.target.value })
+                onChange={(event) =>
+                  setForm({ ...form, name: event.target.value })
                 }
               />
             )}
@@ -244,8 +266,8 @@ function App() {
               placeholder="Email address"
               required
               value={form.email}
-              onChange={(e) =>
-                setForm({ ...form, email: e.target.value })
+              onChange={(event) =>
+                setForm({ ...form, email: event.target.value })
               }
             />
 
@@ -255,8 +277,8 @@ function App() {
               placeholder="Password"
               required
               value={form.password}
-              onChange={(e) =>
-                setForm({ ...form, password: e.target.value })
+              onChange={(event) =>
+                setForm({ ...form, password: event.target.value })
               }
             />
 
@@ -298,7 +320,7 @@ function App() {
     );
   }
 
-  // User management dashboard
+  // User management dashboard.
   return (
     <main className="container-fluid dashboard py-4 px-3 px-lg-5">
       <header className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
@@ -315,7 +337,8 @@ function App() {
           <button
             type="button"
             className="btn btn-outline-secondary"
-            onClick={logout}
+            onClick={() => logout()}
+            title="Sign out of your account"
           >
             Logout
           </button>
@@ -328,8 +351,9 @@ function App() {
             <button
               type="button"
               className="btn btn-danger"
-              disabled={actionLoading}
+              disabled={!hasSelection || actionLoading}
               onClick={() => performAction("block")}
+              title="Block selected users"
             >
               Block
             </button>
@@ -337,28 +361,34 @@ function App() {
             <button
               type="button"
               className="btn btn-success"
-              disabled={actionLoading}
+              disabled={!hasBlockedSelection || actionLoading}
               onClick={() => performAction("unblock")}
+              title="Unblock selected blocked users"
+              aria-label="Unblock selected users"
             >
-              Unblock
+              <span aria-hidden="true">↻</span> Unblock
             </button>
 
             <button
               type="button"
               className="btn btn-outline-danger"
-              disabled={actionLoading}
+              disabled={!hasSelection || actionLoading}
               onClick={() => performAction("delete")}
+              title="Permanently delete selected users"
+              aria-label="Delete selected users"
             >
-              Delete
+              <span aria-hidden="true">⌫</span> Delete
             </button>
 
             <button
               type="button"
               className="btn btn-outline-secondary"
-              disabled={actionLoading}
+              disabled={!hasUnverifiedUsers || actionLoading}
               onClick={deleteUnverified}
+              title="Permanently delete all unverified users"
+              aria-label="Delete unverified users"
             >
-              Delete unverified
+              <span aria-hidden="true">⊗</span> Delete unverified
             </button>
 
             <button
@@ -366,6 +396,7 @@ function App() {
               className="btn btn-outline-primary ms-auto"
               disabled={actionLoading}
               onClick={loadUsers}
+              title="Refresh user list"
             >
               Refresh
             </button>
@@ -381,7 +412,7 @@ function App() {
             <table className="table table-hover align-middle">
               <thead className="table-light">
                 <tr>
-                  <th>
+                  <th scope="col">
                     <input
                       type="checkbox"
                       checked={
@@ -389,14 +420,15 @@ function App() {
                         selected.length === users.length
                       }
                       onChange={toggleAll}
-                      aria-label="Select all users"
+                      aria-label="Select or deselect all users"
+                      title="Select or deselect all users"
                     />
                   </th>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Status</th>
-                  <th>Last login</th>
-                  <th>Registration date</th>
+                  <th scope="col">Name</th>
+                  <th scope="col">Email</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Last login</th>
+                  <th scope="col">Registration date</th>
                 </tr>
               </thead>
 
@@ -409,6 +441,7 @@ function App() {
                         checked={selected.includes(item.id)}
                         onChange={() => toggleUser(item.id)}
                         aria-label={`Select ${item.name}`}
+                        title={`Select ${item.name}`}
                       />
                     </td>
 
@@ -417,12 +450,13 @@ function App() {
 
                     <td>
                       <span
-                        className={`badge ${item.status === "active"
-                          ? "bg-success"
-                          : item.status === "blocked"
-                            ? "bg-danger"
-                            : "bg-warning text-dark"
-                          }`}
+                        className={`badge ${
+                          item.status === "active"
+                            ? "bg-success"
+                            : item.status === "blocked"
+                              ? "bg-danger"
+                              : "bg-warning text-dark"
+                        }`}
                       >
                         {item.status}
                       </span>

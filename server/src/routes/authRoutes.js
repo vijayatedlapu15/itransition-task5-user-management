@@ -1,4 +1,3 @@
-
 const express = require("express");
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
@@ -21,7 +20,7 @@ router.post("/register", async (req, res) => {
       typeof email !== "string" ||
       !EMAIL_PATTERN.test(email.trim()) ||
       typeof password !== "string" ||
-      !password.trim()
+      password.length === 0
     ) {
       return res.status(400).json({
         message: "Please enter a valid name, email and password",
@@ -41,27 +40,12 @@ router.post("/register", async (req, res) => {
       },
     });
 
-    // Send verification email
-    try {
-      await sendVerificationEmail(user.email, verificationToken);
-    } catch (emailError) {
-      console.error("Verification email error:", emailError);
+    // IMPORTANT: Email delivery must not delay successful registration.
+    sendVerificationEmail(user.email, verificationToken).catch((error) => {
+      console.error("Verification email error:", error);
+    });
 
-      // Remove the account if the email could not be sent
-      try {
-        await prisma.user.deleteMany({
-          where: { id: user.id },
-        });
-      } catch (cleanupError) {
-        console.error("Registration cleanup error:", cleanupError);
-      }
-
-      return res.status(500).json({
-        message: "Could not send verification email. Please try registering again.",
-      });
-    }
-
-    res.status(201).json({
+    return res.status(201).json({
       message: "Registration successful. Email verification is pending.",
       user: {
         id: user.id,
@@ -71,6 +55,7 @@ router.post("/register", async (req, res) => {
       },
     });
   } catch (error) {
+    // NOTE: The database unique index handles concurrent duplicate emails.
     if (error.code === "P2002") {
       return res.status(409).json({
         message: "Email is already registered",
@@ -79,7 +64,7 @@ router.post("/register", async (req, res) => {
 
     console.error("Registration error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       message: "Registration failed",
     });
   }
@@ -98,6 +83,7 @@ router.get("/verify/:token", async (req, res) => {
       });
     }
 
+    // A blocked account must remain blocked after verification.
     if (user.status === "blocked") {
       return res.status(403).json({
         message: "This account is blocked",
@@ -112,13 +98,13 @@ router.get("/verify/:token", async (req, res) => {
       },
     });
 
-    res.json({
+    return res.json({
       message: "Email verified successfully",
     });
   } catch (error) {
     console.error("Verification error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       message: "Verification failed",
     });
   }
@@ -133,7 +119,7 @@ router.post("/login", async (req, res) => {
       typeof email !== "string" ||
       !EMAIL_PATTERN.test(email.trim()) ||
       typeof password !== "string" ||
-      !password
+      password.length === 0
     ) {
       return res.status(400).json({
         message: "Please enter a valid email and password",
@@ -156,20 +142,12 @@ router.post("/login", async (req, res) => {
       });
     }
 
-    const passwordMatch = await bcrypt.compare(
-      password,
-      user.password
-    );
+    // IMPORTANT: Unverified users are also allowed to log in.
+    const passwordMatch = await bcrypt.compare(password, user.password);
 
     if (!passwordMatch) {
       return res.status(401).json({
         message: "Invalid email or password",
-      });
-    }
-
-    if (user.status === "unverified") {
-      return res.status(403).json({
-        message: "Please verify your email before logging in",
       });
     }
 
@@ -184,7 +162,7 @@ router.post("/login", async (req, res) => {
       { expiresIn: "1d" }
     );
 
-    res.json({
+    return res.json({
       message: "Login successful",
       token,
       user: {
@@ -197,7 +175,7 @@ router.post("/login", async (req, res) => {
   } catch (error) {
     console.error("Login error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       message: "Login failed",
     });
   }

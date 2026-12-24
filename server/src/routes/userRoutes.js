@@ -1,20 +1,21 @@
-
 const express = require("express");
 const authenticate = require("../middleware/auth");
 
 const router = express.Router();
 const prisma = require("../lib/prisma");
 
-// Get unique, valid user IDs
-function getUniqueIds(value) {
+// Get unique, valid user IDs.
+function getUniqIdValue(value) {
   const ids = Array.isArray(value) ? value : [value];
 
-  return [...new Set(
-    ids.filter((id) => typeof id === "string" && id.trim())
-  )];
+  return [
+    ...new Set(
+      ids.filter((id) => typeof id === "string" && id.trim())
+    ),
+  ];
 }
 
-// Get all users, sorted by last login
+// Get all users, sorted by last login.
 router.get("/", authenticate, async (req, res) => {
   try {
     const users = await prisma.user.findMany({
@@ -32,19 +33,20 @@ router.get("/", authenticate, async (req, res) => {
       },
     });
 
-    res.json(users);
+    return res.json(users);
   } catch (error) {
     console.error("Fetch users error:", error);
-    res.status(500).json({
+
+    return res.status(500).json({
       message: "Could not fetch users",
     });
   }
 });
 
-// Block selected users
+// Block selected users, including the currently logged-in user.
 router.post("/block", authenticate, async (req, res) => {
   try {
-    const ids = getUniqueIds(req.body?.ids);
+    const ids = getUniqIdValue(req.body?.ids);
 
     if (!ids.length) {
       return res.status(400).json({
@@ -57,23 +59,23 @@ router.post("/block", authenticate, async (req, res) => {
       data: { status: "blocked" },
     });
 
-    res.json({
+    return res.json({
       message: "Selected users blocked",
       count: result.count,
     });
   } catch (error) {
     console.error("Block users error:", error);
-    res.status(500).json({
+
+    return res.status(500).json({
       message: "Block operation failed",
     });
   }
 });
 
-
-// Unblock selected users
+// Unblock selected users and restore their correct status.
 router.post("/unblock", authenticate, async (req, res) => {
   try {
-    const ids = getUniqueIds(req.body?.ids);
+    const ids = getUniqIdValue(req.body?.ids);
 
     if (!ids.length) {
       return res.status(400).json({
@@ -111,24 +113,23 @@ router.post("/unblock", authenticate, async (req, res) => {
       }),
     ]);
 
-    res.json({
+    return res.json({
       message: "Selected users unblocked",
       count: results[0].count + results[1].count,
     });
   } catch (error) {
     console.error("Unblock users error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       message: "Unblock operation failed",
     });
   }
 });
 
-
-// Delete selected users
+// Physically delete selected users, including the current user.
 router.post("/delete", authenticate, async (req, res) => {
   try {
-    const ids = getUniqueIds(req.body?.ids);
+    const ids = getUniqIdValue(req.body?.ids);
 
     if (!ids.length) {
       return res.status(400).json({
@@ -140,32 +141,34 @@ router.post("/delete", authenticate, async (req, res) => {
       where: { id: { in: ids } },
     });
 
-    res.json({
+    return res.json({
       message: "Selected users deleted",
       count: result.count,
     });
   } catch (error) {
     console.error("Delete users error:", error);
-    res.status(500).json({
+
+    return res.status(500).json({
       message: "Delete operation failed",
     });
   }
 });
 
-// Delete all unverified users
+// Physically delete all unverified users.
 router.delete("/unverified", authenticate, async (req, res) => {
   try {
     const result = await prisma.user.deleteMany({
       where: { status: "unverified" },
     });
 
-    res.json({
+    return res.json({
       message: "Unverified users deleted",
       count: result.count,
     });
   } catch (error) {
     console.error("Delete unverified users error:", error);
-    res.status(500).json({
+
+    return res.status(500).json({
       message: "Could not delete unverified users",
     });
   }
