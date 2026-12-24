@@ -366,7 +366,7 @@ function App() {
               title="Unblock selected blocked users"
               aria-label="Unblock selected users"
             >
-              <span aria-hidden="true">↻</span> Unblock
+              <i className="bi bi-unlock-fill" aria-hidden="true"></i>
             </button>
 
             <button
@@ -377,7 +377,7 @@ function App() {
               title="Permanently delete selected users"
               aria-label="Delete selected users"
             >
-              <span aria-hidden="true">⌫</span> Delete
+              <i className="bi bi-trash-fill" aria-hidden="true"></i>
             </button>
 
             <button
@@ -388,17 +388,7 @@ function App() {
               title="Permanently delete all unverified users"
               aria-label="Delete unverified users"
             >
-              <span aria-hidden="true">⊗</span> Delete unverified
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-outline-primary ms-auto"
-              disabled={actionLoading}
-              onClick={loadUsers}
-              title="Refresh user list"
-            >
-              Refresh
+              <i className="bi bi-person-x-fill" aria-hidden="true"></i>
             </button>
           </div>
 
@@ -450,13 +440,12 @@ function App() {
 
                     <td>
                       <span
-                        className={`badge ${
-                          item.status === "active"
+                        className={`badge ${item.status === "active"
                             ? "bg-success"
                             : item.status === "blocked"
                               ? "bg-danger"
                               : "bg-warning text-dark"
-                        }`}
+                          }`}
                       >
                         {item.status}
                       </span>
