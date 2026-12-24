@@ -4,13 +4,18 @@ const authenticate = require("../middleware/auth");
 const router = express.Router();
 const prisma = require("../lib/prisma");
 
-// Get unique, valid user IDs.
+// IMPORTANT: Remove invalid and duplicate user IDs.
+// NOTE: Trim IDs before sending them to the database.
+// NOTA BENE: Only non-empty string IDs are accepted.
 function getUniqIdValue(value) {
   const ids = Array.isArray(value) ? value : [value];
 
   return [
     ...new Set(
-      ids.filter((id) => typeof id === "string" && id.trim())
+      ids
+        .filter((id) => typeof id === "string")
+        .map((id) => id.trim())
+        .filter(Boolean)
     ),
   ];
 }
